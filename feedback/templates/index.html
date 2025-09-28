@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feedback SPA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center p-6">
+
+  <div class="w-full max-w-2xl bg-white rounded-xl shadow p-6">
+    <h1 class="text-2xl font-bold mb-4 text-center">Feedback System</h1>
+
+    <!-- Username Prompt -->
+    <div id="usernamePrompt" class="mb-4">
+      <label class="block mb-2 font-semibold">Enter your username:</label>
+      <input id="usernameInput" type="text" class="border p-2 rounded w-full" placeholder="Your name">
+      <button id="setUsernameBtn" class="mt-2 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded w-full">Continue</button>
+    </div>
+
+    <!-- Main App Section -->
+    <div id="mainSection" class="hidden">
+      <div class="flex justify-between mb-4 items-center">
+        <button id="showCreateBtn" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">+ Add Feedback</button>
+        <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">Logout</button>
+      </div>
+
+
+{% comment %} create feedback Section {% endcomment %}
+      <div id="createFeedbackForm" class="hidden mb-4">
+        <textarea id="feedbackText" class="border w-full p-2 rounded" placeholder="Write your feedback..."></textarea>
+        <button id="submitFeedbackBtn" class="mt-2 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded">Submit</button>
+      </div>
+
+      <div id="feedbackList"></div>
+    </div>
+  </div>
+
+<script>
+let username = localStorage.getItem('username') || null;
+
+// Elements
+const usernamePrompt = document.getElementById('usernamePrompt');
+const mainSection = document.getElementById('mainSection');
+const feedbackList = document.getElementById('feedbackList');
+const feedbackText = document.getElementById('feedbackText');
+
+// Initialize
+function init() {
+  if (username) {
+    showMain();
+  } else {
+    usernamePrompt.classList.remove('hidden');
+    mainSection.classList.add('hidden');
+  }
+}
+
+// Show main app
+function showMain() {
+  usernamePrompt.classList.add('hidden');
+  mainSection.classList.remove('hidden');
+  loadFeedbacks();
+}
+
+// Set username
+document.getElementById('setUsernameBtn').addEventListener('click', () => {
+  const name = document.getElementById('usernameInput').value.trim();
+  if (name) {
+    username = name;
+    localStorage.setItem('username', username);
+    showMain();
+  }
+});
+
+// Logout
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  username = null;
+  localStorage.removeItem('username');
+  usernamePrompt.classList.remove('hidden');
+  mainSection.classList.add('hidden');
+   // Clear input field so old name doesn't stay
+  document.getElementById('usernameInput').value = '';
+});
+
+// Toggle feedback form
+document.getElementById('showCreateBtn').addEventListener('click', () => {
+  document.getElementById('createFeedbackForm').classList.toggle('hidden');
+});
+
+// Submit feedback
+document.getElementById('submitFeedbackBtn').addEventListener('click', () => {
+  const text = feedbackText.value.trim();
+  if (text) {
+    fetch('/api/feedbacks/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, text })
+    })
+    .then(res => res.json())
+    .then(() => {
+      feedbackText.value = '';
+      document.getElementById('createFeedbackForm').classList.add('hidden');
+      loadFeedbacks();
+    });
+  }
+});
+
+// Load feedbacks
+function loadFeedbacks() {
+  fetch('/api/feedbacks/')
+    .then(res => res.json())
+    .then(data => {
+      feedbackList.innerHTML = '';
+      data.forEach(fb => {
+        const date = new Date(fb.created_at).toLocaleString();
+        const div = document.createElement('div');
+        div.className = 'border rounded p-4 mb-2 bg-gray-50';
+        div.innerHTML = `
+          <p class="text-gray-800 font-semibold">${fb.text}</p>
+          <p class="text-sm text-gray-500">By ${fb.username} on ${date}</p>
+          <div class="mt-2 flex items-center space-x-2">
+            <button class="bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded upvoteBtn" data-id="${fb.id}">Upvote</button>
+            <span class="text-gray-700">Upvotes: ${fb.upvote_count}</span>
+          </div>
+        `;
+        feedbackList.appendChild(div);
+      });
+      attachUpvoteHandlers();
+    });
+}
+
+// Upvote handlers
+function attachUpvoteHandlers(){
+  document.querySelectorAll('.upvoteBtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      fetch(`/api/feedbacks/${id}/upvote/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({username})
+      })
+      .then(res => res.json())
+      .then(() => loadFeedbacks());
+    });
+  });
+}
+
+// Start
+init();
+</script>
+</body>
+</html>
